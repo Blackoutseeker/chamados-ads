@@ -37,3 +37,27 @@ Para verificar se a API está funcionando corretamente, você pode acessar a rot
   "mensagem": "API de chamados em funcionamento"
 }
 ```
+
+## Endpoints
+
+* `/` - retorna a mensagem padrão.
+* `/chamados`:
+  * `GET`: retorna todos os chamados cadastrados
+  * `GET(id)`: retorna um chamado pelo ID especificado via parâmetro.
+  * `POST`: cadastra um novo chamado, adicionando um novo ID incremental automaticamente, e especificando o status como "aberto".
+
+## Exemplo de cadastro de um novo chamado:
+
+* Acessar o endpoint: http://localhost:5000/chamados, via método `POST`;
+* Usar um payload em `JSON`, vide o exemplo:
+
+```json
+{
+  "titulo": "Impressora sem conexão",
+  "descricao": "A impressora do laboratório não aparece na rede.",
+  "solicitante": "Ana",
+  "prioridade": "media"
+}
+```
+
+* Conferir o novo chamado cadastrado em http://localhost:5000/chamados via `GET`, que irá listar todos os chamados registrados na memória do sistema.
