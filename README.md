@@ -5,36 +5,43 @@
 **Nome completo:** Felipe Pereira de Souza Silva
 
 ## Objetivo do projeto
-Esta API foi desenvolvida em **Flask** com o objetivo de gerenciar o fluxo de chamados de suporte técnico. Ela permite o cadastro, consulta, atualização e exclusão de tickets de atendimento em memória, garantindo respostas estruturadas em formato JSON e documentação interativa via **Flasgger (Swagger 2.0)**.
+Esta API foi desenvolvida em **Flask** com persistência em **SQLite** para gerenciar o fluxo de chamados de suporte técnico. Ela permite o cadastro, listagem, consulta por ID, atualização e exclusão de tickets de atendimento, garantindo respostas estruturadas em formato JSON, comandos SQL parametrizados e documentação interativa via **Flasgger (Swagger 2.0)**.
 
 ## Estrutura do projeto
 
 ```text
-├── app.py          # Aplicação principal Flask com as rotas e regras do CRUD em memória
-├── doc.py          # Especificações e configurações do Swagger 2.0 (Flasgger) para as rotas
-├── test_app.py     # Suíte de testes automatizados utilizando pytest
-├── TESTES.md       # Registro dos resultados dos testes manuais executados pela Swagger UI
-├── pyproject.toml  # Metadados e dependências do projeto
-├── uv.lock         # Arquivo de lock determinístico das dependências
-└── README.md       # Documentação geral, instruções de instalação e uso da API
+├── instance/           # Diretório local do banco SQLite (ignorado pelo Git)
+├── .gitignore          # Regras de arquivos e pastas ignorados no versionamento
+├── schema.sql          # Script SQL de criação da tabela de chamados
+├── db.py               # Gerenciamento de conexão SQLite e comando init-db
+├── app.py              # Aplicação principal Flask com as rotas e operações CRUD no SQLite
+├── doc.py              # Especificações e configurações do Swagger 2.0 (Flasgger)
+├── test_app.py         # Suíte de testes automatizados utilizando pytest
+├── TESTES.md           # Registro dos resultados dos testes manuais de persistência
+├── pyproject.toml      # Metadados e dependências do projeto
+├── uv.lock             # Arquivo de lock determinístico das dependências
+└── README.md           # Documentação geral, instruções de instalação e uso da API
 ```
 
-- **`app.py`**: Contém a instância do servidor Flask, o armazenamento em memória e a implementação dos endpoints da API.
-- **`doc.py`**: Centraliza a configuração do Flasgger (`SWAGGER_CONFIG`, `SWAGGER_TEMPLATE`) e os dicionários de especificação Swagger 2.0 importados pelas rotas via `@swag_from`.
-- **`test_app.py`**: Reúne os testes automatizados com `pytest` para validar o comportamento dos endpoints, status HTTP e rotas da documentação.
-- **`TESTES.md`**: Documenta passo a passo a execução manual do roteiro de testes do CRUD realizada diretamente pela interface Swagger UI.
+## Requisitos e instalação das dependências
+- **Python 3.10+**
+- **`uv`** (gerenciador de pacotes e ambientes virtuais)
 
-## Como instalar as dependências
-O projeto utiliza o **`uv`** como package manager e gerenciador de ambientes virtuais. Para instalar todas as dependências (incluindo o `flasgger` e ferramentas de teste) de forma determinística utilizando o arquivo de lock, execute o comando abaixo na raiz do projeto:
+Para instalar todas as dependências do projeto de forma determinística a partir do arquivo `uv.lock`, execute na raiz do repositório:
 
 ```bash
 uv sync --locked
 ```
 
-*Nota: Esse comando criará automaticamente o ambiente virtual (`.venv`) e instalará exatamente as versões especificadas no arquivo `uv.lock`.*
+## Como inicializar o banco de dados
+O banco de dados SQLite é armazenado em `instance/chamados.db`. Para inicializar a estrutura da tabela a partir do `schema.sql` (sem apagar registros caso o banco já exista), execute:
+
+```bash
+uv run flask --app app init-db
+```
 
 ## Como executar a aplicação
-Com as dependências instaladas e o ambiente virtual configurado pelo `uv`, inicie o servidor de desenvolvimento da API:
+Com o ambiente configurado e o banco inicializado, inicie o servidor da API:
 
 ```bash
 uv run python app.py
@@ -43,41 +50,28 @@ uv run python app.py
 O servidor será iniciado localmente em `http://127.0.0.1:5000` (ou `http://localhost:5000`).
 
 ## Como executar os testes automatizados
-Para rodar a suíte de testes unitários e de integração com `pytest`, execute:
+Para rodar a suíte de testes com banco SQLite temporário isolado, execute:
 
 ```bash
 uv run pytest
 ```
 
 ## Documentação Interativa (Swagger UI)
-A API conta com documentação interativa gerada automaticamente com **Flasgger** no padrão **Swagger 2.0**:
+A API disponibiliza documentação interativa gerada com **Flasgger** no padrão **Swagger 2.0**:
 
-- **Interface Swagger UI:** `http://localhost/apidocs/`
-- **Especificação OpenAPI / Swagger JSON:** `http://localhost:5000/apispec_1.json`
-
-## Como acessar a rota inicial e resposta esperada
-Para verificar se a API está funcionando corretamente, acesse a rota raiz (`/`) pelo navegador, Swagger UI ou cliente HTTP:
-
-- **URL de acesso:** `http://localhost:5000/`
-- **Método HTTP:** `GET`
-- **Resposta esperada (Status Code `200 OK` e `Content-Type: application/json`):**
-
-```json
-{
-  "mensagem": "API de chamados em funcionamento"
-}
-```
+- **Interface Swagger UI:** `http://127.0.0.1:5000/apidocs/`
+- **Especificação Swagger JSON:** `http://127.0.0.1:5000/apispec_1.json`
 
 ## Endpoints
 
-- `GET /` — Retorna a mensagem padrão indicando que a API está ativa.
-- `GET /chamados` — Lista todos os chamados cadastrados em memória (`200 OK`). Retorna `[]` quando não há registros.
-- `POST /chamados` — Cadastra um novo chamado, atribuindo ID incremental automático e status inicial `"aberto"` (`201 Created`).
-- `GET /chamados/{ticket_id}` — Retorna os dados de um chamado específico pelo seu ID (`200 OK`) ou erro caso não exista (`404 Not Found`).
-- `PUT /chamados/{ticket_id}` — Atualiza os campos editáveis (`titulo`, `descricao`, `solicitante`, `status` e `prioridade`) de um chamado existente, preservando o seu ID (`200 OK`), ou retorna `404 Not Found` se o ID não existir.
-- `DELETE /chamados/{ticket_id}` — Remove um chamado pelo seu ID (`204 No Content`, sem corpo) ou retorna `404 Not Found` se o ID não existir.
+- `GET /` — Retorna a mensagem padrão indicando que a API está ativa (`200 OK`).
+- `GET /chamados` — Consulta o banco SQLite e retorna todos os chamados cadastrados em um array JSON (`200 OK`), ou `[]` quando vazio.
+- `POST /chamados` — Cadastra um novo chamado no SQLite, gera o ID automaticamente e define o status inicial como `"aberto"` (`201 Created`).
+- `GET /chamados/{ticket_id}` — Retorna os dados de um chamado específico pelo seu ID (`200 OK`) ou mensagem JSON de erro quando não existir (`404 Not Found`).
+- `PUT /chamados/{ticket_id}` — Atualiza `titulo`, `descricao`, `solicitante`, `prioridade` e `status` no SQLite, preservando o ID (`200 OK`), ou retorna `404 Not Found` se o ID não existir.
+- `DELETE /chamados/{ticket_id}` — Exclui o chamado do banco SQLite pelo seu ID (`204 No Content`, sem corpo) ou retorna `404 Not Found` quando não existir.
 
-## Exemplos de uso
+## Exemplos de JSON
 
 ### Cadastro de um novo chamado (`POST /chamados`)
 
@@ -97,7 +91,7 @@ Para verificar se a API está funcionando corretamente, acesse a rota raiz (`/`)
   "titulo": "Impressora sem conexão na rede",
   "descricao": "Cabo de rede substituído, aguardando teste de impressão.",
   "solicitante": "Ana",
-  "status": "em_andamento",
-  "prioridade": "alta"
+  "prioridade": "alta",
+  "status": "em_andamento"
 }
 ```
