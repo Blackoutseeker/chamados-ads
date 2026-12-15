@@ -1,5 +1,7 @@
+import os
 from flask import Flask, jsonify, request
 from flasgger import Swagger, swag_from
+from db import get_db, init_app, init_db
 from doc import (
     SWAGGER_CONFIG,
     SWAGGER_TEMPLATE,
@@ -11,11 +13,38 @@ from doc import (
     DELETE_TICKET_DOC,
 )
 
-app = Flask(__name__)
+app = Flask(__name__, instance_relative_config=True)
+app.config.from_mapping(DATABASE=os.path.join(app.instance_path, 'chamados.db'))
+init_app(app)
 swagger = Swagger(app, config=SWAGGER_CONFIG, template=SWAGGER_TEMPLATE)
 
-tickets = []
-next_id = 1
+with app.app_context():
+    init_db()
+
+
+def row_to_dict(row):
+    return {
+        'id': row['id'],
+        'titulo': row['titulo'],
+        'descricao': row['descricao'],
+        'solicitante': row['solicitante'],
+        'prioridade': row['prioridade'],
+        'status': row['status']
+    }
+
+
+def validate_ticket_payload(data, require_status=False):
+    if not isinstance(data, dict):
+        return 'Body da request deve ser um JSON válido.'
+    required_fields = ['titulo', 'descricao', 'solicitante', 'prioridade']
+    if require_status:
+        required_fields.append('status')
+
+    for field in required_fields:
+        value = data.get(field)
+        if not isinstance(value, str) or not value.strip():
+            return f'O campo {field} é obrigatório e não pode ser vazio.'
+    return None
 
 
 @app.errorhandler(405)
@@ -32,19 +61,40 @@ def index():
 @app.get("/chamados")
 @swag_from(GET_ALL_TICKETS_DOC)
 def get_all_tickets():
-    return jsonify(tickets), 200
+    db = get_db()
+    rows = db.execute('SELECT id, titulo, descricao, solicitante, prioridade, status '
+                      'FROM chamados ORDER BY id ASC').fetchall()
+    return jsonify([row_to_dict(row) for row in rows]), 200
 
 
 @app.post("/chamados")
 @swag_from(CREATE_TICKET_DOC)
 def create_ticket():
-    global next_id
-    new_ticket = request.get_json()
-    new_ticket['id'] = next_id
-    new_ticket['status'] = 'aberto'
-    tickets.append(new_ticket)
-    next_id += 1
-    return jsonify(new_ticket), 201
+    data = request.get_json(silent=True)
+    error = validate_ticket_payload(data, require_status=False)
+    if error:
+        return jsonify({"erro": error}), 400
+
+    db = get_db()
+    cursor = db.execute(
+        '''
+        INSERT INTO chamados (titulo, descricao, solicitante, prioridade, status)
+        VALUES (?, ?, ?, ?, ?)
+        ''',
+        (
+            data["titulo"].strip(),
+            data["descricao"].strip(),
+            data["solicitante"].strip(),
+            data["prioridade"].strip(),
+            "aberto",
+        ),
+    )
+    db.commit()
+
+    created_row = db.execute(
+        'SELECT id, titulo, descricao, solicitante, prioridade, status FROM chamados WHERE id = ?', (cursor.lastrowid,),
+    ).fetchone()
+    return jsonify(row_to_dict(created_row)), 201
 
 
 @app.get("/chamados/<int:ticket_id>")
@@ -53,11 +103,14 @@ def get_ticket_by_id(ticket_id):
     if ticket_id < 1:
         return jsonify({"erro": "ID inválido"}), 404
 
-    for ticket in tickets:
-        if ticket["id"] == ticket_id:
-            return jsonify(ticket), 200
+    db = get_db()
+    row = db.execute(
+        'SELECT id, titulo, descricao, solicitante, prioridade, status FROM chamados WHERE id = ?', ticket_id,
+    ).fetchone()
 
-    return jsonify({"mensagem": "Chamado não encontrado"}), 404
+    if row is None:
+        return jsonify({"mensagem": "Chamado não encontrado"}), 404
+    return jsonify(row_to_dict(row)), 200
 
 
 @app.put("/chamados/<int:ticket_id>")
@@ -65,17 +118,36 @@ def get_ticket_by_id(ticket_id):
 def update_ticket(ticket_id):
     if ticket_id < 1:
         return jsonify({"erro": "ID inválido"}), 404
-    data = request.get_json()
-    for ticket in tickets:
-        if ticket["id"] == ticket_id:
-            ticket["titulo"] = data.get("titulo")
-            ticket["descricao"] = data.get("descricao")
-            ticket["solicitante"] = data.get("solicitante")
-            ticket["status"] = data.get("status")
-            ticket["prioridade"] = data.get("prioridade")
-            return jsonify(ticket), 200
+    data = request.get_json(silent=True)
+    error = validate_ticket_payload(data, require_status=True)
+    if error:
+        return jsonify({"erro": error}), 400
 
-    return jsonify({"mensagem": "Chamado não encontrado"}), 404
+    db = get_db()
+    cursor = db.execute(
+        '''
+        UPDATE chamados
+        SET titulo = ?, descricao = ?, solicitante = ?, prioridade = ?, status = ?
+        WHERE id = ?
+        ''',
+        (
+            data["titulo"].strip(),
+            data["descricao"].strip(),
+            data["solicitante"].strip(),
+            data["prioridade"].strip(),
+            data["status"].strip(),
+            ticket_id,
+        ),
+    )
+    db.commit()
+
+    if cursor.rowcount == 0:
+        return jsonify({"mensagem": "Chamado não encontrado"}), 404
+
+    updated_row = db.execute(
+        'SELECT id, titulo, descricao, solicitante, prioridade, status FROM chamados WHERE id = ?', ticket_id,
+    ).fetchone()
+    return jsonify(row_to_dict(updated_row)), 200
 
 
 @app.delete("/chamados/<int:ticket_id>")
@@ -84,12 +156,13 @@ def delete_ticket(ticket_id):
     if ticket_id < 1:
         return jsonify({"erro": "ID inválido"}), 404
 
-    for index_item, ticket in enumerate(tickets):
-        if ticket["id"] == ticket_id:
-            tickets.pop(index_item)
-            return "", 204
+    db = get_db()
+    cursor = db.execute('DELETE FROM chamados WHERE id = ?', ticket_id)
+    db.commit()
 
-    return jsonify({"mensagem": "Chamado não encontrado"}), 404
+    if cursor.rowcount == 0:
+        return jsonify({"mensagem": "Chamado não encontrado"}), 404
+    return "", 204
 
 
 if __name__ == "__main__":
