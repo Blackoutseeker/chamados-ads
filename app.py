@@ -105,7 +105,7 @@ def get_ticket_by_id(ticket_id):
 
     db = get_db()
     row = db.execute(
-        'SELECT id, titulo, descricao, solicitante, prioridade, status FROM chamados WHERE id = ?', ticket_id,
+        'SELECT id, titulo, descricao, solicitante, prioridade, status FROM chamados WHERE id = ?', (ticket_id,),
     ).fetchone()
 
     if row is None:
@@ -145,7 +145,7 @@ def update_ticket(ticket_id):
         return jsonify({"mensagem": "Chamado não encontrado"}), 404
 
     updated_row = db.execute(
-        'SELECT id, titulo, descricao, solicitante, prioridade, status FROM chamados WHERE id = ?', ticket_id,
+        'SELECT id, titulo, descricao, solicitante, prioridade, status FROM chamados WHERE id = ?', (ticket_id,),
     ).fetchone()
     return jsonify(row_to_dict(updated_row)), 200
 
@@ -157,7 +157,7 @@ def delete_ticket(ticket_id):
         return jsonify({"erro": "ID inválido"}), 404
 
     db = get_db()
-    cursor = db.execute('DELETE FROM chamados WHERE id = ?', ticket_id)
+    cursor = db.execute('DELETE FROM chamados WHERE id = ?', (ticket_id,))
     db.commit()
 
     if cursor.rowcount == 0:
