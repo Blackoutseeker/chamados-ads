@@ -17,8 +17,8 @@ SWAGGER_TEMPLATE = {
     "swagger": "2.0",
     "info": {
         "title": "API de Chamados de Suporte",
-        "description": "API REST em memória para gerenciamento de chamados de suporte técnico.",
-        "version": "1.0.0",
+        "description": "API REST com persistência em SQLite para gerenciamento de chamados de suporte técnico.",
+        "version": "1.1.0",
     },
     "tags": [
         {
@@ -27,7 +27,7 @@ SWAGGER_TEMPLATE = {
         },
         {
             "name": "Chamados",
-            "description": "Operações de cadastro, consulta, atualização e exclusão de chamados",
+            "description": "Operações CRUD de chamados persistidos em SQLite",
         },
     ],
 }
@@ -54,6 +54,16 @@ NOT_FOUND_SCHEMA = {
     },
 }
 
+BAD_REQUEST_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "erro": {
+            "type": "string",
+            "example": "O campo 'titulo' é obrigatório e não pode ser vazio.",
+        },
+    },
+}
+
 INDEX_DOC = {
     "summary": "Verifica o status da API",
     "description": "Retorna uma mensagem padrão indicando que a API de chamados está em funcionamento.",
@@ -77,8 +87,8 @@ INDEX_DOC = {
 
 GET_ALL_TICKETS_DOC = {
     "summary": "Lista todos os chamados",
-    "description": "Retorna todos os chamados cadastrados em memória em um array JSON. Caso não haja registros, "
-                   "retorna uma lista vazia.",
+    "description": "Consulta o banco SQLite e retorna todos os chamados cadastrados em um array JSON. Caso não haja "
+                   "registros, retorna [].",
     "tags": ["Chamados"],
     "produces": ["application/json"],
     "responses": {
@@ -94,8 +104,8 @@ GET_ALL_TICKETS_DOC = {
 
 CREATE_TICKET_DOC = {
     "summary": "Cadastra um novo chamado",
-    "description": "Cria um novo chamado de suporte, atribuindo um ID incremental automático e status inicial "
-                   "'aberto'.",
+    "description": "Insere um novo chamado no banco SQLite, gera o ID automaticamente e define o status "
+                   "inicial como 'aberto'.",
     "tags": ["Chamados"],
     "consumes": ["application/json"],
     "produces": ["application/json"],
@@ -124,13 +134,18 @@ CREATE_TICKET_DOC = {
         201: {
             "description": "Chamado cadastrado com sucesso",
             "schema": TICKET_SCHEMA,
-        }
+        },
+        400: {
+            "description": "Payload inválido ou campos obrigatórios ausentes",
+            "schema": BAD_REQUEST_SCHEMA,
+        },
     },
 }
 
 GET_TICKET_BY_ID_DOC = {
     "summary": "Consulta um chamado pelo ID",
-    "description": "Busca e retorna os dados de um chamado específico a partir do seu identificador numérico.",
+    "description": "Busca no banco SQLite e retorna os dados de um chamado específico a partir do seu "
+                   "identificador numérico.",
     "tags": ["Chamados"],
     "produces": ["application/json"],
     "parameters": [
@@ -157,8 +172,8 @@ GET_TICKET_BY_ID_DOC = {
 
 UPDATE_TICKET_DOC = {
     "summary": "Atualiza um chamado existente",
-    "description": "Atualiza os campos editáveis (titulo, descricao, solicitante, status e prioridade) de um chamado "
-                   "existente, preservando o seu ID.",
+    "description": "Atualiza titulo, descricao, solicitante, prioridade e status no banco SQLite, preservando "
+                   "o ID do chamado.",
     "tags": ["Chamados"],
     "consumes": ["application/json"],
     "produces": ["application/json"],
@@ -182,8 +197,8 @@ UPDATE_TICKET_DOC = {
                     "titulo",
                     "descricao",
                     "solicitante",
-                    "status",
                     "prioridade",
+                    "status",
                 ],
                 "properties": {
                     "titulo": {
@@ -195,8 +210,8 @@ UPDATE_TICKET_DOC = {
                         "example": "Cabo de rede substituído, aguardando teste de impressão.",
                     },
                     "solicitante": {"type": "string", "example": "Ana"},
-                    "status": {"type": "string", "example": "em_andamento"},
                     "prioridade": {"type": "string", "example": "alta"},
+                    "status": {"type": "string", "example": "em_andamento"},
                 },
             },
         },
@@ -222,6 +237,10 @@ UPDATE_TICKET_DOC = {
                 },
             },
         },
+        400: {
+            "description": "Payload inválido ou campos obrigatórios ausentes",
+            "schema": BAD_REQUEST_SCHEMA,
+        },
         404: {
             "description": "Chamado não encontrado ou ID inválido",
             "schema": NOT_FOUND_SCHEMA,
@@ -231,7 +250,7 @@ UPDATE_TICKET_DOC = {
 
 DELETE_TICKET_DOC = {
     "summary": "Remove um chamado pelo ID",
-    "description": "Exclui permanentemente um chamado cadastrado em memória a partir do seu identificador.",
+    "description": "Exclui permanentemente um chamado do banco SQLite a partir do seu identificador.",
     "tags": ["Chamados"],
     "produces": ["application/json"],
     "parameters": [
